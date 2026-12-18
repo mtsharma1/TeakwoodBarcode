@@ -11,7 +11,20 @@ Partial Public Class MainForm
     Private items As New BindingList(Of ItemRow)
     Private sheets As New List(Of ImportedSheet)
     Private updating As Boolean = True
-    Private ReadOnly startupFile As String
+    Private startupFile As String
+    Private selectedType As Integer
+    Private previousSize As (width As Decimal, height As Decimal, preset As Integer, layout As Integer)
+
+    Private ReadOnly Property CurrentKind As LabelKind
+        Get
+            Select Case kindCombo.SelectedIndex
+                Case 1 : Return LabelKind.Teakwood
+                Case 2 : Return LabelKind.ShreeLeathers
+                Case 3 : Return LabelKind.Amazon
+                Case Else : Throw New InvalidOperationException("Select a barcode type first.")
+            End Select
+        End Get
+    End Property
 
     Public Sub New()
         InitializeComponent()
@@ -33,6 +46,7 @@ Partial Public Class MainForm
         sizeCombo.SelectedIndex = 5
         layoutCombo.SelectedIndex = If(settings.Compact, 1, 0)
         If settings.WidthMm = 75 AndAlso settings.HeightMm = 50 Then sizeCombo.SelectedIndex = 0
+        kindCombo.SelectedIndex = 0
         RefreshPrinters()
         updating = False
     End Sub
@@ -45,12 +59,51 @@ Partial Public Class MainForm
         End If
     End Sub
 
-    Private Async Sub MainForm_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
-        If Not DesignMode AndAlso Not String.IsNullOrWhiteSpace(startupFile) Then Await ImportPath(startupFile)
+    Private Sub MainForm_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
+        status.Text = If(String.IsNullOrWhiteSpace(startupFile), "Select a barcode type before uploading.", "Select a barcode type to open " & startupFile)
+    End Sub
+
+    Private Async Sub TypeChanged(sender As Object, e As EventArgs) Handles kindCombo.SelectedIndexChanged
+        If updating OrElse selectedType = kindCombo.SelectedIndex Then Return
+        If sheets.Count > 0 Then
+            If MessageBox.Show(Me, "Changing barcode type will clear the loaded file and edited quantities. Continue?", "Change barcode type", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then
+                kindCombo.SelectedIndex = selectedType
+                Return
+            End If
+            ClearData_Click(Me, EventArgs.Empty)
+        End If
+        updating = True
+        If selectedType = 3 Then
+            labelWidth.Value = previousSize.width : labelHeight.Value = previousSize.height
+            sizeCombo.SelectedIndex = previousSize.preset : layoutCombo.SelectedIndex = previousSize.layout
+        End If
+        selectedType = kindCombo.SelectedIndex
+        Dim amazon = selectedType = 3
+        If amazon Then
+            previousSize = (labelWidth.Value, labelHeight.Value, sizeCombo.SelectedIndex, layoutCombo.SelectedIndex)
+            labelWidth.Value = 75 : labelHeight.Value = 50
+            sizeCombo.SelectedIndex = 0 : layoutCombo.SelectedIndex = 0
+        End If
+        labelWidth.Enabled = Not amazon : labelHeight.Enabled = Not amazon
+        sizeCombo.Enabled = Not amazon : layoutCombo.Enabled = Not amazon
+        upload.Enabled = selectedType > 0
+        updating = False
+        status.Text = If(upload.Enabled, "Upload a file for " & kindCombo.Text & ".", "Select a barcode type before uploading.")
+        If upload.Enabled AndAlso Not String.IsNullOrWhiteSpace(startupFile) Then
+            Dim pending = startupFile
+            startupFile = Nothing
+            Await ImportPath(pending)
+        End If
     End Sub
 
     Private Sub MainForm_FormClosing(sender As Object, e As FormClosingEventArgs) Handles MyBase.FormClosing
-        If Not DesignMode AndAlso LicenseManager.UsageMode <> LicenseUsageMode.Designtime Then RunAction(Sub() ReadSettings().Save())
+        If DesignMode OrElse LicenseManager.UsageMode = LicenseUsageMode.Designtime Then Return
+        ReadSettings()
+        If selectedType = 3 Then
+            settings.WidthMm = previousSize.width : settings.HeightMm = previousSize.height
+            settings.Compact = previousSize.layout = 1
+        End If
+        RunAction(Sub() settings.Save())
     End Sub
 
     Private Sub LayoutChanged(sender As Object, e As EventArgs) Handles layoutCombo.SelectedIndexChanged
@@ -145,27 +198,36 @@ Partial Public Class MainForm
         If uploadDialog.ShowDialog(Me) = DialogResult.OK Then Await ImportPath(uploadDialog.FileName)
     End Sub
     Private Async Function ImportPath(path As String) As Task
+        Dim kind = CurrentKind
+        kindCombo.Enabled = False : ClearData.Enabled = False : sheetCombo.Enabled = False
         upload.Enabled = False : UseWaitCursor = True : status.Text = "Reading file…"
         Try
             Dim loaded = Await Task.Run(Function() ImportService.Read(path))
+            Dim firstMatching = loaded.FindIndex(Function(s) ItemMapper.CanMap(s, kind))
+            If firstMatching < 0 Then Throw New InvalidDataException("No worksheet has the required " & kindCombo.Text & " columns. Check the file and barcode type.")
+            Dim mapped = ItemMapper.Map(loaded(firstMatching), kind)
             sheets = loaded
             updating = True
             sheetCombo.Items.Clear()
             For Each sheet In sheets : sheetCombo.Items.Add(sheet.Name) : Next
             sourceLabel.Text = path
-            Dim firstMatching = sheets.FindIndex(Function(s) ItemMapper.CanMap(s))
-            sheetCombo.SelectedIndex = Math.Max(0, firstMatching)
+            sheetCombo.SelectedIndex = firstMatching
             updating = False
-            ChangeSheet(Me, EventArgs.Empty)
+            DisplaySheet(mapped)
         Catch ex As Exception
             status.Text = "Upload failed. Previously loaded data is unchanged."
             MessageBox.Show(Me, ex.Message, "Upload file", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         Finally
+            kindCombo.Enabled = True : ClearData.Enabled = True : sheetCombo.Enabled = True
             updating = False : upload.Enabled = True : UseWaitCursor = False
         End Try
     End Function
     Private Sub ChangeSheet(sender As Object, e As EventArgs) Handles sheetCombo.SelectedIndexChanged
         If updating OrElse sheetCombo.SelectedIndex < 0 Then Return
+        DisplaySheet(Nothing)
+    End Sub
+
+    Private Sub DisplaySheet(mapped As BindingList(Of ItemRow))
         Dim sheet = sheets(sheetCombo.SelectedIndex)
         Dim raw As New DataTable
         Dim cols = If(sheet.Rows.Count = 0, 0, sheet.Rows.Max(Function(r) r.Length))
@@ -181,7 +243,7 @@ Partial Public Class MainForm
         rawGrid.DataSource = raw
         For c = 0 To rawGrid.Columns.Count - 1 : rawGrid.Columns(c).HeaderText = raw.Columns(c).Caption : Next
         Try
-            items = ItemMapper.Map(sheet)
+            items = If(mapped, ItemMapper.Map(sheet, CurrentKind))
             Dim shree = items.Count > 0 AndAlso items(0).LabelKind = LabelKind.ShreeLeathers
             updating = True
             If shree Then
@@ -198,12 +260,12 @@ Partial Public Class MainForm
             Else
                 colStyleCode.HeaderText = "Style code"
                 colVendorSku.HeaderText = "Vendor SKU"
-                lblPreview.Text = "Selected row preview"
-                heading.Text = "TEAKWOOD  /  Label studio"
-                Text = "Teakwood Labels"
-                pdfDialog.FileName = "Teakwood_Labels.pdf"
+                lblPreview.Text = "Selected row preview — " & kindCombo.Text
+                heading.Text = kindCombo.Text.ToUpperInvariant() & "  /  Label studio"
+                Text = kindCombo.Text & " Labels"
+                pdfDialog.FileName = kindCombo.Text & "_Labels.pdf"
                 btnLabelDetails.Enabled = True
-                status.Text = "Teakwood format detected. Tick items and edit quantities. Barcodes must be Text in the source; missing leading zeros cannot be inferred."
+                status.Text = kindCombo.Text & " labels loaded. Tick items and edit quantities."
             End If
             updating = False
         Catch ex As Exception
@@ -299,7 +361,7 @@ Partial Public Class MainForm
         End If
         Dim printer = ReadSettings().PrinterName
         Using doc = LabelPrinting.CreateDocument(pages, printer)
-            If MessageBox.Show(Me, $"Print {pages.Count} label(s) on {printer}?" & vbCrLf & $"Media: {settings.WidthMm} × {settings.HeightMm} mm. Load matching labels and check the driver size.", "Print labels", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
+            If MessageBox.Show(Me, $"Print {pages.Count} {kindCombo.Text} label(s) on {printer}?" & vbCrLf & $"Media: {settings.WidthMm} × {settings.HeightMm} mm. Load matching labels and check the driver size.", "Print labels", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
             doc.Print()
             status.Text = $"Sent {pages.Count} label(s) to {printer}. Check the printer for completion."
         End Using

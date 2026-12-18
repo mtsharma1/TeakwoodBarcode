@@ -10,7 +10,7 @@
     <OptionInfer>On</OptionInfer>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>TeakwoodBarcode</AssemblyName>
-    <Version>1.1.2</Version>
+    <Version>1.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Update="MainForm.vb"><SubType>Form</SubType></Compile>

@@ -7,6 +7,7 @@ Imports System.Text.RegularExpressions
 Public Enum LabelKind
     Teakwood
     ShreeLeathers
+    Amazon
 End Enum
 
 Public Class ItemRow
@@ -74,24 +75,24 @@ Public Module ItemMapper
     Public ReadOnly Headers As String() = {"SKU Name", "ItemSku", "VendorName", "VendorSKu", "ItemSize", "ItemColor", "MRP"}
     Public ReadOnly ShreeHeaders As String() = {"QTY", "ARTICLE NO.", "BARCODE", "COLOUR", "MRP", "SIZE", "QUANTITY", "PRODUCT NAME", "PKD.ON", "MARKETED BY", "Email", "website", "Manufactured by"}
 
-    Public Function CanMap(sheet As ImportedSheet) As Boolean
+    Public Function CanMap(sheet As ImportedSheet, kind As LabelKind) As Boolean
         If sheet.Rows.Count = 0 Then Return False
         Dim names = sheet.Rows(0).Select(Function(v) v.Trim()).ToArray()
-        Return HasHeaders(names, Headers) OrElse HasHeaders(names, ShreeHeaders)
+        Return HasHeaders(names, If(kind = LabelKind.ShreeLeathers, ShreeHeaders, Headers))
     End Function
 
-    Public Function Map(sheet As ImportedSheet) As BindingList(Of ItemRow)
+    Public Function Map(sheet As ImportedSheet, kind As LabelKind) As BindingList(Of ItemRow)
         If sheet.Rows.Count < 2 Then Throw New InvalidDataException("The worksheet needs a header row and at least one data row.")
         Dim names = sheet.Rows(0).Select(Function(v) v.Trim()).ToArray()
-        If HasHeaders(names, ShreeHeaders) Then Return MapShree(sheet, names)
-        Return MapTeakwood(sheet, names)
+        If kind = LabelKind.ShreeLeathers Then Return MapShree(sheet, names)
+        Return MapRetail(sheet, names, kind)
     End Function
 
     Private Function HasHeaders(names As String(), required As IEnumerable(Of String)) As Boolean
         Return required.All(Function(h) names.Any(Function(n) String.Equals(n, h, StringComparison.OrdinalIgnoreCase)))
     End Function
 
-    Private Function MapTeakwood(sheet As ImportedSheet, names As String()) As BindingList(Of ItemRow)
+    Private Function MapRetail(sheet As ImportedSheet, names As String(), kind As LabelKind) As BindingList(Of ItemRow)
         Dim indices = Headers.Select(Function(h) Array.FindIndex(names, Function(n) String.Equals(n, h, StringComparison.OrdinalIgnoreCase))).ToArray()
         Dim missing = Headers.Where(Function(h, i) indices(i) < 0)
         If missing.Any() Then Throw New InvalidDataException("Missing columns: " & String.Join(", ", missing) & ". Headers must be in the first populated row.")
@@ -108,8 +109,16 @@ Public Module ItemMapper
             Next
             Dim price As Decimal
             If Not Decimal.TryParse(values(6), NumberStyles.Number, CultureInfo.InvariantCulture, price) OrElse price < 0 Then Throw New InvalidDataException($"Row {r + 1}: MRP must be a non-negative number.")
-            If values(0).Any(Function(c) c < "0"c OrElse c > "9"c) OrElse values(0).Length > 30 Then Throw New InvalidDataException($"Row {r + 1}: SKU Name must contain 1 to 30 digits. Store barcodes as Text in Excel.")
-            result.Add(New ItemRow With {.Record = result.Count + 1, .Barcode = values(0), .StyleCode = values(1), .Product = values(2), .VendorSku = values(3), .Size = values(4), .Colour = values(5), .MRP = price})
+            If kind = LabelKind.Amazon Then
+                If values(0).Length <> 10 OrElse Not values(0).All(AddressOf Char.IsAsciiLetterOrDigit) Then
+                    Throw New InvalidDataException($"Row {r + 1}: Amazon SKU Name must contain 10 letters or digits. Check the barcode type.")
+                End If
+                If Not values(2).StartsWith("Teakwood ", StringComparison.OrdinalIgnoreCase) AndAlso
+                   Not values(2).Equals("Teakwood", StringComparison.OrdinalIgnoreCase) Then values(2) = "Teakwood " & values(2)
+            ElseIf values(0).Any(Function(c) c < "0"c OrElse c > "9"c) OrElse values(0).Length > 30 Then
+                Throw New InvalidDataException($"Row {r + 1}: Teakwood SKU Name requires 1 to 30 digits. For Amazon codes, select Amazon.")
+            End If
+            result.Add(New ItemRow With {.LabelKind = kind, .Record = result.Count + 1, .Barcode = values(0), .StyleCode = values(1), .Product = values(2), .VendorSku = values(3), .Size = values(4), .Colour = values(5), .MRP = price})
         Next
         If result.Count = 0 Then Throw New InvalidDataException("This worksheet has no data records.")
         Return result

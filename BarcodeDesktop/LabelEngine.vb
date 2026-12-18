@@ -80,15 +80,20 @@ Public Module LabelEngine
     Public Function Build(item As ItemRow, settings As LabelSettings) As LabelScene
         If settings.WidthMm < 25 OrElse settings.WidthMm > 200 OrElse settings.HeightMm < 15 OrElse settings.HeightMm > 200 Then Throw New ArgumentException("Label dimensions must be 25–200 mm wide and 15–200 mm high.")
         If item.LabelKind = LabelKind.ShreeLeathers Then Return BuildShree(item, settings)
+        Dim amazon = item.LabelKind = LabelKind.Amazon
+        If amazon AndAlso (settings.Compact OrElse settings.WidthMm <> 75 OrElse settings.HeightMm <> 50) Then
+            Throw New ArgumentException("Amazon requires the full 75 × 50 mm layout.")
+        End If
         If Not settings.Compact AndAlso (settings.WidthMm < 75 OrElse settings.HeightMm < 50) Then Throw New ArgumentException("The full retail layout needs at least 75 × 50 mm. Choose Compact for smaller labels.")
         If settings.Compact AndAlso (settings.WidthMm < 40 OrElse settings.HeightMm < 25) Then Throw New ArgumentException("The compact layout needs at least 40 × 25 mm.")
         Dim width = If(settings.Compact, 50.0F, 75.0F), height = If(settings.Compact, 30.0F, 50.0F)
         Dim scene As New LabelScene With {.Width = width, .Height = height}
+        If amazon Then scene.LabelName = "Amazon barcode labels"
         Dim price = item.MRP.ToString("0.00", CultureInfo.InvariantCulture)
         ' Keep extra clearance from the rounded label edge and the printer's right-side tolerance.
         ' Leave a full top safety band because PDF viewers and thermal drivers can clip font ascenders.
         AddText(scene, 4.5F, 4.5F, width - 9, "Product: " & item.Product, If(settings.Compact, 6.4F, 6.8F), True)
-        AddBarcode(scene, item.Barcode, 4.5F, 8, width - 9, If(settings.Compact, 7.0F, 7.0F), 0.25F)
+        AddBarcode(scene, item.Barcode, 4.5F, If(amazon, 9.5F, 8.0F), width - 9, If(amazon, 6.0F, 7.0F), 0.25F)
         AddText(scene, 4.5F, 16, width - 7, item.Barcode, If(settings.Compact, 9.0F, 11.0F))
         If settings.Compact Then
             AddText(scene, 4.5F, 21, 42, item.StyleCode, 6.0F, True)
