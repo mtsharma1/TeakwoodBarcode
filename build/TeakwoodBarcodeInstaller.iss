@@ -1,5 +1,5 @@
 #define AppName "Teakwood Barcode Label Studio"
-#define AppVersion "1.1.2"
+#define AppVersion "1.2.0"
 #define AppExeName "TeakwoodBarcode.exe"
 
 [Setup]

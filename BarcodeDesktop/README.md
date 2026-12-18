@@ -8,16 +8,18 @@ The application requires Windows and the **.NET 8 Desktop Runtime**. It is insta
 
 ## Upload and view data
 
-1. Click **Upload Excel / CSV** and select `.xlsx`, `.xlsm` or `.csv`.
+1. Choose **Teakwood**, **Shree Leathers** or **Amazon** under **Barcode type**. Switching types asks before clearing loaded data and edited quantities. Click **Upload Excel / CSV** and select `.xlsx`, `.xlsm` or `.csv`.
 2. For Excel, select a worksheet from the drop-down.
 3. **Print items** shows the barcode fields and editable print selection/quantities. **Uploaded worksheet** shows all imported columns, read-only.
-4. The first populated row must contain these headers (order may vary; case and surrounding spaces are ignored):
+4. For Teakwood and Amazon, the first populated row must contain these headers (order may vary; case and surrounding spaces are ignored):
 
    `SKU Name, ItemSku, VendorName, VendorSKu, ItemSize, ItemColor, MRP`
 
 SKU Name is the barcode. ItemSku is the printed style code. VendorName is the product description. ItemSize, ItemColor and MRP supply the remaining item fields. VendorSKu is retained in the grid.
 
-The same upload workflow also detects the Shree Leathers layout when the first row contains:
+For Amazon, SKU Name must contain 10 ASCII letters or digits. The app prints it as Code 128, adds Teakwood to the product name once and uses the shared company details and manufacturing date. The full 75 × 50 mm layout is fixed. Teakwood accepts numeric barcodes of 1 to 30 digits. A 10-digit numeric code fits both formats, so verify the selected type in the preview.
+
+For Shree Leathers, use the following headers.
 
 `QTY, ARTICLE NO., BARCODE, COLOUR, MRP, SIZE, QUANTITY, PRODUCT NAME, PKD.ON, MARKETED BY, CUSTOTMER CARE NO., Email, website, Manufactured by`
 

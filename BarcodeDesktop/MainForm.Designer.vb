@@ -30,6 +30,8 @@ Partial Class MainForm
         poweredBy = New Label()
         btnLabelDetails = New Button()
         fileBar = New TableLayoutPanel()
+        lblKind = New Label()
+        kindCombo = New ComboBox()
         upload = New Button()
         sourceLabel = New Label()
         fileNote = New Label()
@@ -183,17 +185,20 @@ Partial Class MainForm
         ' 
         ' fileBar
         ' 
-        fileBar.ColumnCount = 4
+        fileBar.ColumnCount = 5
+        fileBar.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 165F))
         fileBar.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 180F))
         fileBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100F))
         fileBar.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 215F))
         fileBar.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 112F))
-        fileBar.Controls.Add(upload, 0, 0)
-        fileBar.Controls.Add(sourceLabel, 1, 0)
-        fileBar.Controls.Add(fileNote, 1, 1)
-        fileBar.Controls.Add(lblWorksheet, 2, 0)
-        fileBar.Controls.Add(sheetCombo, 2, 1)
-        fileBar.Controls.Add(ClearData, 3, 0)
+        fileBar.Controls.Add(lblKind, 0, 0)
+        fileBar.Controls.Add(kindCombo, 0, 1)
+        fileBar.Controls.Add(upload, 1, 0)
+        fileBar.Controls.Add(sourceLabel, 2, 0)
+        fileBar.Controls.Add(fileNote, 2, 1)
+        fileBar.Controls.Add(lblWorksheet, 3, 0)
+        fileBar.Controls.Add(sheetCombo, 3, 1)
+        fileBar.Controls.Add(ClearData, 4, 0)
         fileBar.Dock = DockStyle.Fill
         fileBar.Location = New Point(25, 85)
         fileBar.Name = "fileBar"
@@ -205,6 +210,15 @@ Partial Class MainForm
         ' 
         ' upload
         ' 
+        lblKind.AutoSize = True
+        lblKind.Name = "lblKind"
+        lblKind.Text = "Barcode type"
+        kindCombo.Name = "kindCombo"
+        kindCombo.Dock = DockStyle.Fill
+        kindCombo.DropDownStyle = ComboBoxStyle.DropDownList
+        kindCombo.Items.AddRange(New Object() {"Select type", "Teakwood", "Shree Leathers", "Amazon"})
+        kindCombo.TabIndex = 0
+        upload.Enabled = False
         upload.BackColor = Color.FromArgb(CByte(34), CByte(67), CByte(54))
         upload.Cursor = Cursors.Hand
         upload.Dock = DockStyle.Fill
@@ -215,7 +229,7 @@ Partial Class MainForm
         upload.Name = "upload"
         fileBar.SetRowSpan(upload, 2)
         upload.Size = New Size(174, 58)
-        upload.TabIndex = 0
+        upload.TabIndex = 1
         upload.Text = "Upload Excel / CSV"
         upload.UseVisualStyleBackColor = False
         ' 
@@ -938,6 +952,8 @@ Partial Class MainForm
     Friend WithEvents poweredBy As System.Windows.Forms.Label
     Friend WithEvents btnLabelDetails As System.Windows.Forms.Button
     Friend WithEvents fileBar As System.Windows.Forms.TableLayoutPanel
+    Friend WithEvents lblKind As System.Windows.Forms.Label
+    Friend WithEvents kindCombo As System.Windows.Forms.ComboBox
     Friend WithEvents upload As System.Windows.Forms.Button
     Friend WithEvents ClearData As System.Windows.Forms.Button
     Friend WithEvents sourceLabel As System.Windows.Forms.Label
